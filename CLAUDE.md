@@ -35,7 +35,9 @@ src/
 Heroes spawn at a fixed spot at the bottom-right of the screen. Gates sit in 6 fixed
 slots along the island edge, in an arc on the top-left side, each facing the center
 of the terrarium, like a classic turn-based RPG face-off. With the default isometric camera that means: heroes on +X, gates on -X.
-Each wave opens a random subset of the 6 slots.
+Each wave opens a random NUMBER of gates, but always in fixed slot order. Left to right
+the slots read 4 2 1 3 5 6, so 1 gate = [1], 2 = [2 1], 3 = [2 1 3], 4 = [4 2 1 3], and so on.
+Gate 1 is the top-left center.
 
 ## Commands
 - `npm run dev`: start the game locally

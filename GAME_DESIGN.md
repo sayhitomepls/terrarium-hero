@@ -31,7 +31,7 @@ The "dynamic screen size" is the **island and camera**, not the browser window.
 - Spawn timing does not change with party size either (see section 5).
 - **Battlefield layout (like the reference screenshot):** a classic turn-based RPG face-off along the island's diagonal. In the default camera view, heroes stand at the **bottom-right** and gates open at the **top-left**.
 - **Fixed hero spawn:** heroes always spawn at the same spot on the bottom-right side, standing side by side in a row. They return there when no monsters are left.
-- **Fixed gate slots:** 6 slots spaced along the island's **edge** in an arc on the top-left side. Every gate faces the **center** of the terrarium. Each wave picks random slots from these 6. Monsters step out and walk across the island toward the heroes.
+- **Fixed gate slots:** 6 slots packed **close together** (almost touching) along the island's **edge**, in a tight cluster on the top-left side. Every gate faces the **center** of the terrarium. Gates always open in the same fixed order (no random slots). Gate 1 is the top-left center, then the others fan out around it. Left to right the gate numbers read `4 2 1 3 5 6`, so the layout grows like this: 1 gate = `1`, 2 gates = `2 1`, 3 gates = `2 1 3`, 4 gates = `4 2 1 3`, 5 gates = `4 2 1 3 5`, 6 gates = `4 2 1 3 5 6`. Monsters step out and walk across the island toward the heroes.
 - More players means more gates per wave, so more monsters (1 per gate) to share. That is the only difficulty scaling from party size.
 - Joining: a chunk of land floats in and the camera eases out. The next wave uses the new gate count.
 - Leaving: the chunk floats away. The next wave uses the lower gate count.
@@ -47,17 +47,17 @@ The "dynamic screen size" is the **island and camera**, not the browser window.
 
 ## 5. Warp gates and waves
 Combat runs in waves.
-1. A wave starts: a random number of gates open (range from the party table), on random gate slots.
+1. A wave starts: a random number of gates open (range from the party table), in the fixed slot order from section 3 (gate 1 first).
 2. Each open gate releases **1 monster**. So the monster count in a wave equals the gate count.
 3. Heroes fight until **every monster is dead**.
-4. **1 second after the last monster dies**, the gates close and the next wave starts with a new random gate count and new random slots.
+4. **1 second after the last monster dies**, the gates close and the next wave starts with a new random gate count (same fixed slot order).
 5. The 1 second delay is the same for every party size. There is no timer-based spawning.
 
 Other gate rules:
 - Gate ranks: E, D, C, B, A, S. A higher rank means tougher monsters and better loot.
 - Boss gates appear every few ranks: one large monster with special attacks.
 - Rank unlocks after clearing the previous rank.
-- Random gate count is rolled on the server in multiplayer so all players see the same wave.
+- The random gate count is rolled on the server in multiplayer so all players see the same wave.
 
 ## 6. Progression
 - **Level and XP:** raises base stats (HP, attack, defense).
@@ -77,7 +77,7 @@ Other gate rules:
 - Party room with a shareable invite code or link. Max 4 players.
 - **The server runs the combat simulation.** Clients only render it. This prevents cheating and desync.
 - Server sends state: hero positions, monsters, HP, loot events, party size.
-- Gate count and slots are rolled on the server each wave. Monster stats do not scale with party size.
+- Gate count is rolled on the server each wave. Gate positions are fixed by the slot order. Monster stats do not scale with party size.
 - Plan: Colyseus for rooms, Supabase for login and saves.
 - Not an open-world MMO. It is a co-op party game with a simple social lobby.
 

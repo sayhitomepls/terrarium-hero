@@ -67,7 +67,8 @@ for(var i=0;i<9;i++){
 }
 
 /* party state */
-var SIZES=[4,5.5,7,8.5],DIST=[15,18,22,26],GATE_A=[0,1,2,3,4,5].map(function(i){return 0.5+i*PI/3;});
+var SPAWN_A=0,SIZES=[4,5.5,7,8.5],DIST=[15,18,22,26],GATE_A=[0,1,2,3,4,5].map(function(i){return SPAWN_A+PI+(i-2.5)*0.7;});
+function homePos(i){var r=curR*0.5,o=(i-(party-1)/2)*1.2;return {x:Math.cos(SPAWN_A)*r-Math.sin(SPAWN_A)*o,z:Math.sin(SPAWN_A)*r+Math.cos(SPAWN_A)*o};}
 var party=1,curR=SIZES[0],curDist=DIST[0],gold=0,kills=0;
 var heroes=[],monsters=[],gates=[],wave={state:'wait',t:1};
 
@@ -86,7 +87,7 @@ function makeHero(i){
   var h=new THREE.Mesh(new THREE.SphereGeometry(0.27,14,10),mat(0xffd9b0));h.position.y=1.1;
   var sw=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.7,0.08),mat(0xe5e7eb,0x222222));sw.position.set(0.36,0.7,0.1);
   g.add(b,h,sw);
-  var a=i*PI/2+0.7;g.position.set(Math.cos(a)*1.4,0,Math.sin(a)*1.4);g.scale.setScalar(0.001);isl.add(g);
+  var a=i*PI/2+0.7,hp=homePos(i);g.position.set(hp.x,0,hp.z);g.scale.setScalar(0.001);isl.add(g);
   return {m:g,sw:sw,s:0,t:1,cd:R()*0.5,swing:0,home:a,bob:R()*6};
 }
 function makeMonster(g){
@@ -98,7 +99,7 @@ function makeMonster(g){
   var bg=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.1,0.1),mat(0x222222));bg.position.y=1.15;
   var bar=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.12,0.12),mat(0x4ade80,0x1a7a3a));bar.position.y=1.15;
   b.add(e1,e2);m.add(b,bg,bar);
-  var p=g.m.position;m.position.set(p.x*0.9,0,p.z*0.9);m.scale.setScalar(0.001);isl.add(m);
+  var p=g.m.position;m.position.set(p.x*0.85,0,p.z*0.85);m.scale.setScalar(0.001);isl.add(m);
   var mx=30;
   return {m:m,b:b,bar:bar,hp:mx,max:mx,s:0,ph:R()*6};
 }
@@ -155,11 +156,12 @@ function frame(){
   cam.position.set(d*0.62,d*0.7,d*0.62);cam.lookAt(0,-0.5,0);
 
   /* gates */
-  gates.forEach(function(g){
+  gates.forEach(function(g,gi){
     g.s=lerp(g.s,g.t,k*0.8);
-    var x=Math.cos(g.a)*curR*0.85,z=Math.sin(g.a)*curR*0.85;
-    g.m.position.set(x,1.25*g.s,z);g.m.rotation.y=Math.atan2(-x,-z);
-    g.m.scale.setScalar(Math.max(g.s,0.001));g.m.visible=g.s>0.02;
+    var sc0=0.55+0.04*curR,ga=PI-[0,-1,1,-2,2,3][gi]*(2.1*sc0/(0.88*curR)),x=Math.cos(ga)*curR*0.88,z=Math.sin(ga)*curR*0.88;
+    var sc=(0.55+0.04*curR)*Math.max(g.s,0.001);
+    g.m.position.set(x,sc,z);g.m.rotation.y=Math.atan2(-x,-z);
+    g.m.scale.setScalar(sc);g.m.visible=g.s>0.02;
     g.swirl.rotation.z=time*2;
   });
 
@@ -183,7 +185,7 @@ function frame(){
         }
       }
     }else{
-      tx=Math.cos(h.home)*1.6;tz=Math.sin(h.home)*1.6;
+      var hp=homePos(i);tx=hp.x;tz=hp.z;
       var ax=tx-p.x,az=tz-p.z,ad=Math.sqrt(ax*ax+az*az);
       if(ad>0.2){p.x+=ax/ad*2*dt;p.z+=az/ad*2*dt;moving=true;h.m.rotation.y=Math.atan2(ax,az);}
     }
@@ -205,7 +207,7 @@ function frame(){
     wave.t-=dt;
     if(wave.t<=0){
       var cnt=GR[0]+Math.floor(R()*(GR[1]-GR[0]+1));
-      var idx=[0,1,2,3,4,5].sort(function(){return R()-0.5;}).slice(0,cnt);
+      var idx=[0,1,2,3,4,5].slice(0,cnt);
       gates.forEach(function(g,i){var on=idx.indexOf(i)>=0;g.t=on?1:0;g.q=on?1:0;g.rel=0.8;});
       wave.state='fight';
     }
