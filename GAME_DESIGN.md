@@ -29,8 +29,9 @@ The "dynamic screen size" is the **island and camera**, not the browser window.
 
 - Monster HP does **not** change with party size. Same monsters at every party size.
 - Spawn timing does not change with party size either (see section 5).
-- **Fixed hero spawn:** heroes always spawn at the same point on the near side of the island (closest to the camera), standing side by side. Heroes return there when no monsters are left.
-- **Gates on the opposite side:** the 6 gate slots sit in a fixed arc on the far edge of the island, opposite the hero spawn point. Each wave picks random slots from these 6. Monsters walk across the island toward the heroes.
+- **Battlefield layout (like the reference screenshot):** a classic turn-based RPG face-off along the island's diagonal. In the default camera view, heroes stand at the **bottom-right** and gates open at the **top-left**.
+- **Fixed hero spawn:** heroes always spawn at the same spot on the bottom-right side, standing side by side in a row. They return there when no monsters are left.
+- **Fixed gate slots:** 6 slots spaced along the island's **edge** in an arc on the top-left side. Every gate faces the **center** of the terrarium. Each wave picks random slots from these 6. Monsters step out and walk across the island toward the heroes.
 - More players means more gates per wave, so more monsters (1 per gate) to share. That is the only difficulty scaling from party size.
 - Joining: a chunk of land floats in and the camera eases out. The next wave uses the new gate count.
 - Leaving: the chunk floats away. The next wave uses the lower gate count.
