@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Terrarium Idle</title>
+<style>
+:root{--ink:#27324a;--panel:rgba(255,255,255,.82);--line:rgba(39,50,74,.18);--accent:#7a4dff;--gold:#c58a00}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#e8ecf8;--panel:rgba(24,28,44,.78);--line:rgba(232,236,248,.2);--gold:#ffd25a}}
+:root[data-theme="dark"]{--ink:#e8ecf8;--panel:rgba(24,28,44,.78);--line:rgba(232,236,248,.2);--gold:#ffd25a}
+html,body{height:100%;margin:0;overflow:hidden;background:#bfe6ff;font-family:"Nunito","Trebuchet MS",system-ui,sans-serif;color:var(--ink)}
+canvas{display:block;position:fixed;inset:0}
+.hud{position:fixed;left:12px;right:12px;pointer-events:none;display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between}
+.top{top:calc(12px + env(safe-area-inset-top,0px))}
+.bot{bottom:calc(12px + env(safe-area-inset-bottom,0px));justify-content:center}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 14px;backdrop-filter:blur(6px);pointer-events:auto}
+.card b{font-size:18px}.gold{color:var(--gold)}
+.party{display:flex;align-items:center;gap:8px;flex-wrap:wrap;justify-content:center}
+button{font:inherit;font-weight:800;color:var(--ink);background:transparent;border:2px solid var(--line);border-radius:10px;width:44px;height:44px;cursor:pointer}
+button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+button:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+small{opacity:.75}
+.dmg{position:fixed;font-weight:900;font-size:18px;color:#fff;text-shadow:0 2px 0 #b3261e,0 0 6px #b3261e;pointer-events:none;animation:up .8s ease-out forwards}
+@keyframes up{to{transform:translateY(-46px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.dmg{animation-duration:.01s}}
+</style>
+</head>
+<body>
+<div class="hud top">
+  <div class="card"><b class="gold" id="gold">0 gold</b> &nbsp; <small id="kills">0 kills</small></div>
+  <div class="card"><small>Next wave starts 1s after all monsters are cleared</small></div>
+</div>
+<div class="hud bot">
+  <div class="card party"><span><b>Party</b> <small>(bots stand in for friends)</small></span><span id="btns"></span></div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+var R=Math.random, PI=Math.PI;
+var renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,2));
+document.body.appendChild(renderer.domElement);
+var scene=new THREE.Scene();
+scene.background=new THREE.Color(0xbfe6ff);
+scene.fog=new THREE.Fog(0xbfe6ff,35,80);
+var cam=new THREE.PerspectiveCamera(40,1,0.1,200);
+scene.add(new THREE.HemisphereLight(0xffffff,0x6a8f6a,0.95));
+var sun=new THREE.DirectionalLight(0xfff2cc,0.8);sun.position.set(5,10,4);scene.add(sun);
+
+function mat(c,e){return new THREE.MeshLambertMaterial({color:c,emissive:e||0x000000});}
+var isl=new THREE.Group();scene.add(isl);
+
+/* island: grass top, dirt band, hanging rock, glass dome */
+var top=new THREE.Mesh(new THREE.CylinderGeometry(1,1,0.5,40),mat(0x6fcf6a));top.position.y=-0.25;
+var dirt=new THREE.Mesh(new THREE.CylinderGeometry(1,0.92,0.5,40),mat(0x8a5a36));dirt.position.y=-0.75;
+var rock=new THREE.Mesh(new THREE.ConeGeometry(0.92,3.2,8),mat(0x7d7f92));rock.rotation.x=PI;rock.position.y=-2.6;
+var dome=new THREE.Mesh(new THREE.SphereGeometry(1,40,20,0,PI*2,0,PI/2),
+  new THREE.MeshBasicMaterial({color:0xcfefff,transparent:true,opacity:0.16,side:THREE.DoubleSide,depthWrite:false}));
+var body=new THREE.Group();body.add(top,dirt,rock);
+isl.add(body,dome);
+var decor=new THREE.Group();isl.add(decor);
+for(var i=0;i<9;i++){
+  var a=i*2.4,r=0.35+R()*0.5,t=new THREE.Group();
+  var trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.06,0.08,0.4,6),mat(0x6b4a2b));trunk.position.y=0.2;
+  var leaf=new THREE.Mesh(new THREE.ConeGeometry(0.3,0.8,7),mat(0x2f9e5a));leaf.position.y=0.75;
+  t.add(trunk,leaf);t.position.set(Math.cos(a)*r,0,Math.sin(a)*r);t.userData.f=r;t.userData.a=a;decor.add(t);
+}
+
+/* party state */
+var SIZES=[4,5.5,7,8.5],DIST=[15,18,22,26],GATE_A=[0,1,2,3,4,5].map(function(i){return 0.5+i*PI/3;});
+var party=1,curR=SIZES[0],curDist=DIST[0],gold=0,kills=0;
+var heroes=[],monsters=[],gates=[],wave={state:'wait',t:1};
+
+function makeGate(a){
+  var g=new THREE.Group();
+  var ring=new THREE.Mesh(new THREE.TorusGeometry(1,0.13,12,36),mat(0x9a6bff,0x6a35ff));
+  var disc=new THREE.Mesh(new THREE.CircleGeometry(0.9,28),new THREE.MeshBasicMaterial({color:0xc9a8ff,transparent:true,opacity:0.55,side:THREE.DoubleSide}));
+  var swirl=new THREE.Mesh(new THREE.RingGeometry(0.2,0.6,5,1),new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:0.5,side:THREE.DoubleSide}));
+  g.add(ring,disc,swirl);isl.add(g);
+  return {m:g,a:a,s:0,t:0,swirl:swirl,q:0,rel:0};
+}
+var HC=[0x3b82f6,0xf97316,0xec4899,0x14b8a6];
+function makeHero(i){
+  var g=new THREE.Group(),c=HC[i];
+  var b=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.3,0.7,12),mat(c));b.position.y=0.55;
+  var h=new THREE.Mesh(new THREE.SphereGeometry(0.27,14,10),mat(0xffd9b0));h.position.y=1.1;
+  var sw=new THREE.Mesh(new THREE.BoxGeometry(0.08,0.7,0.08),mat(0xe5e7eb,0x222222));sw.position.set(0.36,0.7,0.1);
+  g.add(b,h,sw);
+  var a=i*PI/2+0.7;g.position.set(Math.cos(a)*1.4,0,Math.sin(a)*1.4);g.scale.setScalar(0.001);isl.add(g);
+  return {m:g,sw:sw,s:0,t:1,cd:R()*0.5,swing:0,home:a,bob:R()*6};
+}
+function makeMonster(g){
+  var m=new THREE.Group();
+  var col=[0xe0525e,0x9b59d0,0xf2b134][Math.floor(R()*3)];
+  var b=new THREE.Mesh(new THREE.SphereGeometry(0.42,14,10),mat(col));b.position.y=0.42;b.scale.y=0.85;
+  var e1=new THREE.Mesh(new THREE.SphereGeometry(0.07,8,6),mat(0xffffff,0xffffff));e1.position.set(-0.15,0.55,0.34);
+  var e2=e1.clone();e2.position.x=0.15;
+  var bg=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.1,0.1),mat(0x222222));bg.position.y=1.15;
+  var bar=new THREE.Mesh(new THREE.BoxGeometry(0.9,0.12,0.12),mat(0x4ade80,0x1a7a3a));bar.position.y=1.15;
+  b.add(e1,e2);m.add(b,bg,bar);
+  var p=g.m.position;m.position.set(p.x*0.9,0,p.z*0.9);m.scale.setScalar(0.001);isl.add(m);
+  var mx=30;
+  return {m:m,b:b,bar:bar,hp:mx,max:mx,s:0,ph:R()*6};
+}
+
+function setParty(n){
+  party=n;
+  for(var i=0;i<6;i++){if(!gates[i])gates[i]=makeGate(GATE_A[i]);}
+  for(var i=0;i<4;i++){
+    if(!heroes[i])heroes[i]=makeHero(i);
+    heroes[i].t=i<n?1:0;
+  }
+  var bs=document.querySelectorAll('#btns button');
+  for(var j=0;j<bs.length;j++)bs[j].className=(j+1===n)?'on':'';
+}
+var bw=document.getElementById('btns');
+for(var k=1;k<=4;k++){(function(n){
+  var b=document.createElement('button');b.textContent=n;b.setAttribute('aria-label','Party size '+n);
+  b.onclick=function(){setParty(n);};bw.appendChild(b);
+})(k);}
+setParty(1);
+
+function dmgText(obj,v){
+  var w=new THREE.Vector3();obj.m.getWorldPosition(w);w.y+=1.6;w.project(cam);
+  var d=document.createElement('div');d.className='dmg';d.textContent=v;
+  d.style.left=((w.x*0.5+0.5)*innerWidth-8+(R()*20-10))+'px';
+  d.style.top=((-w.y*0.5+0.5)*innerHeight)+'px';
+  document.body.appendChild(d);setTimeout(function(){d.remove();},850);
+}
+function dist2(a,b){var dx=a.x-b.x,dz=a.z-b.z;return Math.sqrt(dx*dx+dz*dz);}
+function lerp(a,b,t){return a+(b-a)*t;}
+
+function resize(){
+  renderer.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();
+}
+addEventListener('resize',resize);resize();
+
+var clock=new THREE.Clock(),time=0;
+function frame(){
+  requestAnimationFrame(frame);
+  var dt=Math.min(clock.getDelta(),0.05);time+=dt;
+  var k=1-Math.pow(0.02,dt);
+
+  /* island grows with party */
+  curR=lerp(curR,SIZES[party-1],k*0.6);
+  curDist=lerp(curDist,DIST[party-1],k*0.5);
+  body.scale.set(curR,1,curR);
+  dome.scale.set(curR*1.05,curR*0.75,curR*1.05);
+  decor.children.forEach(function(t){t.position.set(Math.cos(t.userData.a)*t.userData.f*curR,0,Math.sin(t.userData.a)*t.userData.f*curR);});
+  isl.position.y=Math.sin(time*0.9)*0.25;
+  isl.rotation.y=Math.sin(time*0.2)*0.03;
+
+  var asp=innerWidth/innerHeight,ex=Math.max(1,1.1/asp);
+  var d=curDist*ex;
+  cam.position.set(d*0.62,d*0.7,d*0.62);cam.lookAt(0,-0.5,0);
+
+  /* gates */
+  gates.forEach(function(g){
+    g.s=lerp(g.s,g.t,k*0.8);
+    var x=Math.cos(g.a)*curR*0.85,z=Math.sin(g.a)*curR*0.85;
+    g.m.position.set(x,1.25*g.s,z);g.m.rotation.y=Math.atan2(-x,-z);
+    g.m.scale.setScalar(Math.max(g.s,0.001));g.m.visible=g.s>0.02;
+    g.swirl.rotation.z=time*2;
+  });
+
+  /* heroes */
+  heroes.forEach(function(h,i){
+    h.s=lerp(h.s,h.t,k*0.8);h.m.scale.setScalar(Math.max(h.s,0.001));h.m.visible=h.s>0.02;
+    if(h.t<1)return;
+    var p=h.m.position,best=null,bd=1e9;
+    monsters.forEach(function(m){var q=dist2(p,m.m.position);if(q<bd){bd=q;best=m;}});
+    var tx,tz,moving=false;
+    if(best){
+      var dx=best.m.position.x-p.x,dz=best.m.position.z-p.z;
+      h.m.rotation.y=Math.atan2(dx,dz);
+      if(bd>1.2){var sp=3.4*dt;p.x+=dx/bd*sp;p.z+=dz/bd*sp;moving=true;}
+      else{
+        h.cd-=dt;
+        if(h.cd<=0){
+          h.cd=0.7;h.swing=0.25;
+          var v=Math.round((7+R()*7)*(1+i*0.05));
+          best.hp-=v;dmgText(best,v);
+        }
+      }
+    }else{
+      tx=Math.cos(h.home)*1.6;tz=Math.sin(h.home)*1.6;
+      var ax=tx-p.x,az=tz-p.z,ad=Math.sqrt(ax*ax+az*az);
+      if(ad>0.2){p.x+=ax/ad*2*dt;p.z+=az/ad*2*dt;moving=true;h.m.rotation.y=Math.atan2(ax,az);}
+    }
+    h.bob+=dt*(moving?14:3);
+    p.y=moving?Math.abs(Math.sin(h.bob))*0.12:0;
+    h.swing=Math.max(0,h.swing-dt);
+    h.sw.rotation.x=h.swing>0?-1.6*(h.swing/0.25):0;
+  });
+
+  /* waves: random gates open, monsters come out, next wave 1s after all are dead */
+  var GR=[[1,3],[2,4],[3,6],[6,6]][party-1],pending=0;
+  gates.forEach(function(g){
+    if(g.q>0){
+      pending+=g.q;g.rel-=dt;
+      if(g.rel<=0&&g.s>0.8){g.rel=0.45;g.q--;monsters.push(makeMonster(g));}
+    }
+  });
+  if(wave.state==='wait'){
+    wave.t-=dt;
+    if(wave.t<=0){
+      var cnt=GR[0]+Math.floor(R()*(GR[1]-GR[0]+1));
+      var idx=[0,1,2,3,4,5].sort(function(){return R()-0.5;}).slice(0,cnt);
+      gates.forEach(function(g,i){var on=idx.indexOf(i)>=0;g.t=on?1:0;g.q=on?1:0;g.rel=0.8;});
+      wave.state='fight';
+    }
+  }else if(pending===0&&monsters.length===0){
+    gates.forEach(function(g){g.t=0;});
+    wave.state='wait';wave.t=1;
+  }
+
+  /* monsters */
+  for(var i=monsters.length-1;i>=0;i--){
+    var m=monsters[i];
+    m.s=lerp(m.s,1,k*1.2);m.m.scale.setScalar(Math.max(m.s,0.001));
+    var p=m.m.position,nb=null,nd=1e9;
+    heroes.forEach(function(h){if(h.t<1)return;var q=dist2(p,h.m.position);if(q<nd){nd=q;nb=h;}});
+    if(nb&&nd>1.0){var dx=nb.m.position.x-p.x,dz=nb.m.position.z-p.z;p.x+=dx/nd*1.1*dt;p.z+=dz/nd*1.1*dt;}
+    m.b.position.y=0.42+Math.abs(Math.sin(time*6+m.ph))*0.18;
+    var r=Math.max(m.hp/m.max,0.001);
+    m.bar.scale.x=r;m.bar.position.x=-(1-r)*0.45;
+    if(m.hp<=0){
+      isl.remove(m.m);monsters.splice(i,1);
+      kills++;gold+=Math.round(4+party*1.5);
+      document.getElementById('gold').textContent=gold+' gold';
+      document.getElementById('kills').textContent=kills+' kills';
+    }
+  }
+  renderer.render(scene,cam);
+}
+frame();
+})();
+</script>
+</body>
+</html>
